@@ -28,6 +28,12 @@ local state = {
 -- Защита от дублей
 ---------------------------------------------------------------------
 local env = (getgenv and getgenv()) or _G
+
+-- мобильный режим: определяется сам (только сенсор, без клавиатуры);
+-- принудительно: getgenv().VisualMenuMobile = true / false перед запуском
+local MOBILE = UIS.TouchEnabled and not UIS.KeyboardEnabled
+if env.VisualMenuMobile ~= nil then MOBILE = env.VisualMenuMobile and true or false end
+local ROW = MOBILE and 26 or 16 -- высота строк под палец
 if env.__VisualMenuCleanup then
 	pcall(env.__VisualMenuCleanup)
 end
@@ -863,7 +869,7 @@ new("TextLabel", {
 	Font = FONT,
 	TextSize = 12,
 	TextColor3 = DIM,
-	Text = "visual.lua  |  End - hide",
+	Text = MOBILE and "visual.lua  |  tap [menu] to hide" or "visual.lua  |  End - hide",
 }, titleBar)
 
 -- вкладки
@@ -999,7 +1005,7 @@ local function toggle(parent, text, default, callback)
 	local value = default or false
 
 	local row = new("TextButton", {
-		Size = UDim2.new(1, 0, 0, 16),
+		Size = UDim2.new(1, 0, 0, ROW),
 		BackgroundTransparency = 1,
 		Text = "",
 		AutoButtonColor = false,
@@ -1078,9 +1084,10 @@ end
 
 local function slider(parent, text, min, max, default, callback)
 	local value = math.clamp(default, min, max)
+	local KW, KH = MOBILE and 8 or 5, MOBILE and 16 or 10
 
 	local row = new("Frame", {
-		Size = UDim2.new(1, 0, 0, 30),
+		Size = UDim2.new(1, 0, 0, MOBILE and 44 or 30),
 		BackgroundTransparency = 1,
 	}, parent)
 
@@ -1105,8 +1112,8 @@ local function slider(parent, text, min, max, default, callback)
 	}, row)
 
 	local track = new("Frame", {
-		Position = UDim2.fromOffset(0, 19),
-		Size = UDim2.new(1, 0, 0, 6),
+		Position = UDim2.fromOffset(0, MOBILE and 26 or 19),
+		Size = UDim2.new(1, 0, 0, MOBILE and 8 or 6),
 		BackgroundColor3 = Color3.fromRGB(22, 22, 28),
 		BorderSizePixel = 0,
 		Active = true,
@@ -1121,7 +1128,7 @@ local function slider(parent, text, min, max, default, callback)
 	local knob = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(5, 10),
+		Size = UDim2.fromOffset(KW, KH),
 		BackgroundColor3 = Color3.fromRGB(235, 235, 255),
 		BorderSizePixel = 0,
 	}, fill)
@@ -1145,11 +1152,22 @@ local function slider(parent, text, min, max, default, callback)
 		end
 	end
 
-	track.InputBegan:Connect(function(input)
+	-- невидимая зона касания во всю ширину под подписью (дорожка слишком тонкая для пальца)
+	local hit = new("Frame", {
+		Position = UDim2.fromOffset(0, 12),
+		Size = UDim2.new(1, 0, 1, -12),
+		BackgroundTransparency = 1,
+		Active = true,
+	}, row)
+	local lockedScroll
+	hit.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
-			tw(knob, 0.15, { Size = UDim2.fromOffset(7, 12) })
+			-- на время перетаскивания страница не должна прокручиваться
+			lockedScroll = row:FindFirstAncestorWhichIsA("ScrollingFrame")
+			if lockedScroll then lockedScroll.ScrollingEnabled = false end
+			tw(knob, 0.15, { Size = UDim2.fromOffset(KW + 2, KH + 2) })
 			setFromX(input.Position.X)
 		end
 	end)
@@ -1163,7 +1181,11 @@ local function slider(parent, text, min, max, default, callback)
 		if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch) then
 			dragging = false
-			tw(knob, 0.15, { Size = UDim2.fromOffset(5, 10) })
+			if lockedScroll then
+				lockedScroll.ScrollingEnabled = true
+				lockedScroll = nil
+			end
+			tw(knob, 0.15, { Size = UDim2.fromOffset(KW, KH) })
 		end
 	end)
 
@@ -1176,7 +1198,7 @@ end
 
 local function button(parent, text, callback)
 	local b = new("TextButton", {
-		Size = UDim2.new(1, 0, 0, 22),
+		Size = UDim2.new(1, 0, 0, MOBILE and 32 or 22),
 		BackgroundColor3 = Color3.fromRGB(22, 22, 28),
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
@@ -3795,7 +3817,7 @@ espMod.colors = {
 function espMod.cycle(parent, text, opts, default, callback, swatches, noReg)
 	local idx = table.find(opts, default) or 1
 	local row = new("TextButton", {
-		Size = UDim2.new(1, 0, 0, 16),
+		Size = UDim2.new(1, 0, 0, ROW),
 		BackgroundTransparency = 1,
 		Text = "",
 		AutoButtonColor = false,
@@ -4589,7 +4611,9 @@ espMod.cycle(sHud, "watermark position", { "top-right", "top-left", "bottom-righ
 	function(v) espMod.wm.setPos(v) end)
 cfgReg.add("watermark custom position", function() return espMod.wm.getCustom() end, function(v) espMod.wm.setCustom(v) end)
 button(sHud, "reset watermark position", function() espMod.wm.setPos(espMod.wm.pos) end)
-note(sHud, "drag the watermark with the mouse to move it")
+toggle(sHud, "mobile menu button", UIS.TouchEnabled, function(v) cfgReg.mobile.btn.Visible = v end)
+cfgReg.add("menu button position", cfgReg.mobile.getPos, cfgReg.mobile.setPos)
+note(sHud, "drag the watermark / the [menu] button to move them")
 
 -- === fps boost ===
 local sFps = section(optScroll, "fps boost")
@@ -4874,16 +4898,24 @@ for i, n in ipairs(tabNames) do
 end
 
 -- открытие / закрытие (End) с анимацией
+-- масштаб окна: помещается в экран (на телефоне чуть крупнее, если есть место)
+local function fitScale()
+	local vp = gui.AbsoluteSize
+	local base = MOBILE and 1.1 or 1
+	if vp.X <= 0 or vp.Y <= 0 then return base end
+	return math.clamp(math.min(base, (vp.X - 16) / 380, (vp.Y - 16) / 330), 0.5, base)
+end
+
 local opened = false
 local function setOpen(v)
 	opened = v
 	if v then
 		win.Visible = true
 		tw(win, 0.25, { GroupTransparency = 0 })
-		tw(scale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		tw(scale, 0.35, { Scale = fitScale() }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	else
 		tw(win, 0.2, { GroupTransparency = 1 })
-		tw(scale, 0.2, { Scale = 0.9 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Connect(function()
+		tw(scale, 0.2, { Scale = 0.9 * fitScale() }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Connect(function()
 			if not opened then win.Visible = false end
 		end)
 	end
@@ -4894,6 +4926,96 @@ bind(UIS.InputBegan, function(input, gpe)
 	if input.KeyCode == Enum.KeyCode.End then
 		setOpen(not opened)
 	end
+end)
+
+-- кнопка открытия меню для телефона / планшета (клавиши End там нет)
+-- нажатие = открыть/закрыть, перетаскивание = переместить (позиция запоминается в конфиге)
+do
+	local btn = new("TextButton", {
+		Name = "MenuButton",
+		Size = UDim2.fromOffset(MOBILE and 64 or 54, MOBILE and 36 or 28),
+		AnchorPoint = Vector2.new(0, 0),
+		Position = UDim2.new(0, 10, 0.5, 0),
+		BackgroundColor3 = BG,
+		BackgroundTransparency = 0.1,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Font = FONT,
+		TextSize = 13,
+		TextColor3 = ACCENT,
+		Text = "menu",
+		Visible = UIS.TouchEnabled,
+	}, gui)
+	new("UIStroke", { Color = STROKE, Thickness = 1 }, btn)
+
+	local custom -- Vector2 (доли экрана) или nil
+	local pressing, moved, startInput, startAbs = false, false, nil, nil
+
+	local function setAbs(x, y)
+		local vp, sz = gui.AbsoluteSize, btn.AbsoluteSize
+		x = math.clamp(x, 0, math.max(vp.X - sz.X, 0))
+		y = math.clamp(y, 0, math.max(vp.Y - sz.Y, 0))
+		custom = Vector2.new(x / math.max(vp.X, 1), y / math.max(vp.Y, 1))
+		btn.Position = UDim2.fromScale(custom.X, custom.Y)
+	end
+
+	local function isPress(input)
+		return input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+	end
+
+	btn.InputBegan:Connect(function(input)
+		if not isPress(input) then return end
+		pressing, moved = true, false
+		startInput = input.Position
+		startAbs = btn.AbsolutePosition
+	end)
+	bind(UIS.InputChanged, function(input)
+		if not pressing then return end
+		local t = input.UserInputType
+		if t ~= Enum.UserInputType.MouseMovement and t ~= Enum.UserInputType.Touch then return end
+		local d = input.Position - startInput
+		if not moved and d.Magnitude > 8 then moved = true end
+		if moved then setAbs(startAbs.X + d.X, startAbs.Y + d.Y) end
+	end)
+	bind(UIS.InputEnded, function(input)
+		if not pressing or not isPress(input) then return end
+		pressing = false
+		if not moved then setOpen(not opened) end
+	end)
+
+	cfgReg.mobile = {
+		btn = btn,
+		getPos = function() return custom and string.format("%.4f,%.4f", custom.X, custom.Y) or "" end,
+		setPos = function(str)
+			local x, y = tostring(str or ""):match("^([%-%d%.]+),([%-%d%.]+)$")
+			x, y = tonumber(x), tonumber(y)
+			if x and y then
+				custom = Vector2.new(math.clamp(x, 0, 1), math.clamp(y, 0, 1))
+				btn.Position = UDim2.fromScale(custom.X, custom.Y)
+			end
+		end,
+	}
+end
+
+-- крестик в заголовке окна (на сенсорных экранах)
+if UIS.TouchEnabled then
+	local closeBtn = new("TextButton", {
+		Size = UDim2.fromOffset(30, 20),
+		Position = UDim2.new(1, -30, 0, 0),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Font = FONT,
+		TextSize = 14,
+		TextColor3 = DIM,
+		Text = "x",
+	}, titleBar)
+	closeBtn.MouseButton1Click:Connect(function() setOpen(false) end)
+end
+
+-- подгоняем масштаб окна под размер экрана при его изменении
+bind(gui:GetPropertyChangedSignal("AbsoluteSize"), function()
+	if opened then scale.Scale = fitScale() end
 end)
 
 -- перетаскивание окна
